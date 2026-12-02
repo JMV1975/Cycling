@@ -83,6 +83,9 @@ h1{font-family:var(--f-display);font-weight:800;font-size:1.6rem;margin:0;letter
 .backup{display:flex;flex-direction:column;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
 .backup textarea{width:100%;min-width:0;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--fg);font:500 .75rem var(--f-mono);resize:vertical}
 label.btn{display:inline-block}
+.btn.tired{width:100%;text-align:center}
+.btn.tired[aria-pressed="true"]{background:var(--warn-soft);color:var(--warn);border-color:var(--warn)}
+.ex.skip{opacity:.5}
 .progress{height:6px;background:var(--line);border-radius:99px;overflow:hidden}
 .progress i{display:block;height:100%;background:var(--ok);transition:width .3s}
 @media (prefers-reduced-motion:reduce){.progress i{transition:none}}
@@ -106,6 +109,7 @@ label.btn{display:inline-block}
   </section>
 
   <div class="seg" id="seg" role="tablist"></div>
+  <button class="btn tired" id="tired" aria-pressed="false">Pernas cansadas: pular half squat e leg press</button>
 
   <section class="phase">
     <div>
@@ -226,7 +230,7 @@ function render(){
   for(let i=1;i<=12;i++){const b=document.createElement("button");b.className="wk"+(i===curW?" on":"")+(i===todayW?" today":"");
     b.dataset.ph=phaseOf(i);b.textContent=i;b.setAttribute("aria-label","Semana "+i);b.onclick=()=>{curW=i;open=null;render()};wk.appendChild(b)}
   const seg=document.getElementById("seg");seg.innerHTML="";
-  const opts=p===4?[[1,"Sessão única"]]:[[1,"Sessão 1 · terça"],[2,"Sessão 2 · sexta"]];
+  const opts=p===4?[[1,"Sessão única"]]:[[1,"1ª força da semana"],[2,"2ª força da semana"]];
   opts.forEach(([v,t])=>{const b=document.createElement("button");b.textContent=t;b.className=v===curS?"on":"";b.onclick=()=>{curS=v;open=null;render()};seg.appendChild(b)});
   document.getElementById("phaseName").textContent=PH[p].name;
   document.getElementById("phaseRx").textContent=p<4?`${PH[p].s[curS][0]}×${PH[p].s[curS][1]}RM`:"2×5 · 1×6";
@@ -236,19 +240,23 @@ function render(){
   const L=document.getElementById("list");L.innerHTML="";
   const sess=logs[key()]||{ex:{}};
   let totalSets=0,doneSets=0;
+  const tiredMap=store.get("rf_tired",{}); const isTired=!!tiredMap[key()];
+  const tb=document.getElementById("tired"); tb.setAttribute("aria-pressed",isTired); tb.textContent=isTired?"Pernas cansadas: half squat e leg press pulados hoje (tocar para desfazer)":"Pernas cansadas? Tocar para pular half squat e leg press";
   EX.forEach(ex=>{
     const rx=rxFor(curW,curS,ex);
+    const skip=isTired&&(ex.id==="hs"||ex.id==="lp");
     const sug=suggest(ex,rx.reps);
     const sets=(sess.ex[ex.id]||[]);
-    totalSets+=rx.sets;doneSets+=Math.min(rx.sets,sets.filter(s=>s[2]!==false&&s[0]!=null).length);
+    if(!skip){totalSets+=rx.sets;doneSets+=Math.min(rx.sets,sets.filter(s=>s[2]!==false&&s[0]!=null).length);}
     const allDone=sets.filter(s=>s[2]!==false&&s[0]!=null).length>=rx.sets;
-    const card=document.createElement("article");card.className="ex"+(allDone?" done":"");
+    const card=document.createElement("article");card.className="ex"+(allDone?" done":"")+(skip?" skip":"");
     const h=document.createElement("button");h.className="exh";h.setAttribute("aria-expanded",open===ex.id);
     let pill="";
     if(ex.id==="hs") pill='<span class="pill warn">lombar</span>';
     else if(ex.id==="lp") pill='<span class="pill opt">novo</span>';
     if(rx.opt) pill+='<span class="pill opt">opcional</span>';
     if(allDone) pill+='<span class="pill ok">feito</span>';
+    if(skip) pill+='<span class="pill warn">pulado hoje</span>';
     const loadHtml=ex.fixed?`<b>20</b><small>kg · tempo</small>`:sug!=null?`<b>${fmt(sug)}</b><small>kg sugerido</small>`:`<b>—</b><small>pela sensação</small>`;
     h.innerHTML=`<div class="name">${ex.n}${pill}</div><div class="load">${loadHtml}</div><div class="rx">${rx.text}</div>`;
     h.onclick=()=>{open=open===ex.id?null:ex.id;render()};
@@ -288,6 +296,7 @@ function render(){
   document.getElementById("start").value=start;
 }
 
+document.getElementById("tired").onclick=()=>{const m=store.get("rf_tired",{});if(m[key()])delete m[key()];else m[key()]=true;store.set("rf_tired",m);render()};
 document.getElementById("start").onchange=e=>{if(e.target.value){start=e.target.value;store.set("rf_start",start);({w:curW,s:curS}=autoWeekSession());render()}};
 document.getElementById("reset").onclick=()=>{
   const row=document.getElementById("resetRow");
